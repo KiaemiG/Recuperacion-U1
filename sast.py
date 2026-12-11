@@ -1,27 +1,32 @@
 import sqlite3
 import subprocess
-from flask import Flask, request
+import ipaddress
+from flask import Flask, request, abort
 
 app = Flask(__name__)
 
-# Vulnerabilidad 1: SQL Injection (CWE-89)
 @app.route("/usuario")
 def obtener_usuario():
-    username = request.args.get("username")
+    username = request.args.get("username", "")
     conn = sqlite3.connect("usuarios.db")
     cursor = conn.cursor()
-    # Concatenación insegura
-    query = f"SELECT * FROM users WHERE username = '{username}'"
-    cursor.execute(query)
-    return str(cursor.fetchall())
+    # Consulta parametrizada: el input nunca se interpreta como SQL
+    cursor.execute("SELECT * FROM users WHERE username = ?", (username,))
+    resultado = cursor.fetchall()
+    conn.close()
+    return str(resultado)
 
-# Vulnerabilidad 2: Command Injection (CWE-78)
 @app.route("/ping")
 def hacer_ping():
-    ip = request.args.get("ip")
-    # Uso inseguro de shell=True con entrada del usuario
-    resultado = subprocess.check_output(f"ping -c 1 {ip}", shell=True)
+    ip = request.args.get("ip", "")
+    # Validar que sea una IP real
+    try:
+        ip = str(ipaddress.ip_address(ip))
+    except ValueError:
+        abort(400, "IP no válida")
+    # Lista de argumentos y sin shell=True
+    resultado = subprocess.check_output(["ping", "-c", "1", ip])
     return resultado
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=False)
